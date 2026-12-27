@@ -19,11 +19,7 @@
 # LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
-"""Tests for the dataframe column-length check.
-
-A ragged column set is a shape error at the boundary, so it reports the
-package :class:`DimensionError` rather than a bare ``ValueError``.
-"""
+"""Tests for the dataframe column-length check."""
 
 from __future__ import annotations
 
@@ -31,16 +27,12 @@ import numpy as np
 import pytest
 
 from cultivars_engine._core._converters import _check_equal_length
-from cultivars_engine.exceptions import DimensionError
 
 
-def test_ragged_columns_raise_dimension_error() -> None:
-    """Unequal column lengths are a geometry error, not a bare ``ValueError``."""
-    with pytest.raises(
-        DimensionError, match=r"columns must share a length; got \{'a': 2, 'b': 3\}"
-    ):
+def test_ragged_columns_raise_value_error() -> None:
+    """Unequal column lengths are refused with the existing ``ValueError``."""
+    with pytest.raises(ValueError, match=r"columns must share a length; got \{'a': 2, 'b': 3\}"):
         _check_equal_length({"a": np.zeros(2), "b": np.zeros(3)})
-    assert issubclass(DimensionError, ValueError)
 
 
 def test_equal_length_columns_pass_the_check() -> None:

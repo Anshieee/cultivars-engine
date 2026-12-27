@@ -65,7 +65,6 @@ from scipy.special import gammaln
 from .._core._defaults import (
     _ADAPTIVE_PILOT_RIDGE,
     _ADAPTIVE_WEIGHT_FLOOR,
-    _AR_ROOT_WARNING,
     _D_MAX,
     _DEFAULT_GRID,
     _DEFAULT_MAX_ITER,
@@ -150,6 +149,7 @@ from .._core._types import (
 )
 from .._core._validators import (
     _validate_aligned,
+    _validate_ar_root_boundary,
     _validate_choice,
     _validate_draw_schedule,
     _validate_endog,
@@ -310,30 +310,7 @@ __all__ = [
     "_VectorErrorCorrectionModel",
     "_VolatilityBayesianVectorAutoRegressionModel",
     "_VolatilityIdentificationModel",
-    "_warn_if_ar_root_exceeds_boundary",
 ]
-
-
-def _warn_if_ar_root_exceeds_boundary(ar_coeffs: npt.NDArray[np.float64]) -> None:
-    """Emit a ``StabilityWarning`` when a companion root exceeds the warning level.
-
-    Args:
-        ar_coeffs: Autoregressive coefficients in the companion convention, with
-            a seasonal block already expanded into one polynomial; may be empty.
-
-    Warns:
-        StabilityWarning: If the largest companion-root modulus is above
-            :data:`~cultivars_engine._core._defaults._AR_ROOT_WARNING`.
-    """
-    max_modulus = _StabilityAssessment.assess_stability(ar_coeffs).max_modulus
-    if max_modulus > _AR_ROOT_WARNING:
-        warnings.warn(
-            f"AR companion root modulus {max_modulus:.4f} exceeds {_AR_ROOT_WARNING}; "
-            "the fit sits near the boundary of the stationary region, so forecasts and "
-            "impulse responses computed from it may not mean what their names promise.",
-            StabilityWarning,
-            stacklevel=3,
-        )
 
 
 class _BaseModel[R](ABC):
@@ -538,7 +515,7 @@ class _AutoRegressionModel[R](_UnivariateModel[R]):
             The packed fit.
         """
         fit = self._fit_css() if self._method == "css" else self._fit_exact()
-        _warn_if_ar_root_exceeds_boundary(fit.ar_params)
+        _validate_ar_root_boundary(fit.ar_params)
         return fit
 
 
@@ -646,7 +623,7 @@ class _FractionalIntegrationModel[R](_UnivariateModel[R]):
                 StabilityWarning,
                 stacklevel=2,
             )
-        _warn_if_ar_root_exceeds_boundary(parameters.ar_params)
+        _validate_ar_root_boundary(parameters.ar_params)
         w = objective.differenced(parameters)
         fitted = objective.state_space(parameters).filter(w).predicted_state[:, 0]
         return _FractionalIntegrationFit(
@@ -805,7 +782,7 @@ class _BoxJenkinsModel[R](_UnivariateModel[R]):
         order, seasonal_order = self._order, self._seasonal
         objective = self._build_objective()
         parameters, llf = _maximize_likelihood(objective)
-        _warn_if_ar_root_exceeds_boundary(
+        _validate_ar_root_boundary(
             _expand_ar(parameters.ar_params, parameters.seasonal_ar_params, seasonal_order[3])
         )
         intercept = objective.obs_intercept(parameters)

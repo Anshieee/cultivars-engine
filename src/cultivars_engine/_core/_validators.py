@@ -29,6 +29,7 @@ shape regardless of which model raised it.
 
 from __future__ import annotations
 
+import warnings
 from collections.abc import Iterable, Mapping, Sequence
 from typing import TypeAliasType, cast, get_args
 
@@ -36,15 +37,17 @@ import numpy as np
 import numpy.typing as npt
 
 from ..exceptions import DimensionError, NumericalError, SpecificationError
+from ..warnings import StabilityWarning
 from ._converters import _variable_names
-from ._defaults import _MIN_SEASONAL_CYCLES
-from ._matrices import _deterministic_columns
+from ._defaults import _AR_ROOT_WARNING, _MIN_SEASONAL_CYCLES
+from ._matrices import _companion_matrix, _deterministic_columns
 from ._protocols import PredictiveResult
 
 __all__ = [
     "_bandwidth",
     "_validate_aligned",
     "_validate_aligned_series",
+    "_validate_ar_root_boundary",
     "_validate_band",
     "_validate_choice",
     "_validate_chronology",
@@ -1585,4 +1588,36 @@ def _validate_specification(y: npt.NDArray[np.float64], order: int, delay: int) 
         raise SpecificationError(
             f"a nonlinearity test of order {order} and delay {delay} needs at least {needed} "
             f"observations; got {y.shape[0]}."
+        )
+
+def _validate_ar_root_boundary(ar_coeffs: npt.ArrayLike) -> None:
+    """Warn when a fit sits too close to the boundary of the stationary region.
+
+    A fitted autoregression whose companion root has modulus above
+    :data:`~cultivars_engine._core._defaults._AR_ROOT_WARNING` is inside the
+    stationary region but near its edge, where forecasts and impulse
+    responses stop meaning what their names promise. The fit is kept: the
+    warning tells the caller, it does not reject the estimate.
+
+    Args:
+        ar_coeffs: Autoregressive coefficients in the companion convention,
+            with any seasonal block already expanded into one polynomial;
+            may be empty.
+
+    Warns:
+        StabilityWarning: If the largest companion-root modulus is above
+            :data:`~cultivars_engine._core._defaults._AR_ROOT_WARNING`.
+    """
+    coefficients = np.asarray(ar_coeffs, dtype=np.float64)
+    if coefficients.size == 0:
+        return
+    eigenvalues = np.linalg.eigvals(_companion_matrix(coefficients))
+    max_modulus = float(np.max(np.abs(eigenvalues)))
+    if max_modulus > _AR_ROOT_WARNING:
+        warnings.warn(
+            f"AR companion root modulus {max_modulus:.4f} exceeds {_AR_ROOT_WARNING}; "
+            "the fit sits near the boundary of the stationary region, so forecasts and "
+            "impulse responses computed from it may not mean what their names promise.",
+            StabilityWarning,
+            stacklevel=3,
         )
