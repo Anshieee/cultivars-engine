@@ -49,7 +49,6 @@ the type checker statically, with no import edge in either direction.
 
 from __future__ import annotations
 
-import warnings
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Sequence
 from dataclasses import replace
@@ -79,8 +78,6 @@ from .._core._defaults import (
     _NS_MIN_DATES,
     _NS_MIN_MATURITIES,
     _NU_PRIOR_RATE,
-    _PERSISTENCE_MAX,
-    _STABILITY_WARNING_TOL,
     _STUDENT_DF_GRID,
     _STUDENT_DF_START,
     _TINY,
@@ -156,15 +153,16 @@ from .._core._validators import (
     _validate_endog_matrix,
     _validate_exog,
     _validate_exog_matrix,
+    _validate_fractional_integration_boundary,
     _validate_named_order_tuple,
     _validate_open_interval,
     _validate_order,
     _validate_order_tuple,
     _validate_panel,
+    _validate_variance_persistence_boundary,
     _validate_wide_panel,
 )
 from ..exceptions import DimensionError, NumericalError, SpecificationError
-from ..warnings import StabilityWarning
 from ._assessments import _StabilityAssessment
 from ._chains import _ParticleMarginalChain
 from ._emitters import (
@@ -615,14 +613,7 @@ class _FractionalIntegrationModel[R](_UnivariateModel[R]):
         y, p, q, estimate_mean = self.endog, self._p, self._q, self._const
         objective = self._build_objective()
         parameters, llf = _maximize_likelihood(objective)
-        if abs(parameters.d) >= _D_MAX - _STABILITY_WARNING_TOL:
-            warnings.warn(
-                f"fractional integration order |d|={abs(parameters.d):.4f} is within "
-                f"{_STABILITY_WARNING_TOL:g} of the boundary {_D_MAX}; forecasts and impulse "
-                "responses computed from this fit may not mean what their names promise.",
-                StabilityWarning,
-                stacklevel=2,
-            )
+        _validate_fractional_integration_boundary(parameters.d)
         _validate_ar_root_boundary(parameters.ar_params)
         w = objective.differenced(parameters)
         fitted = objective.state_space(parameters).filter(w).predicted_state[:, 0]
@@ -1034,15 +1025,7 @@ class _ShortMemoryVarianceModel[R](_ConditionalVarianceModel[R]):
         objective = self._build_objective()
         parameters, llf = _maximize_likelihood(objective)
         persistence = objective.persistence(parameters)
-        if persistence >= _PERSISTENCE_MAX - _STABILITY_WARNING_TOL:
-            warnings.warn(
-                f"{vol} variance persistence {persistence:.4f} is within "
-                f"{_STABILITY_WARNING_TOL:g} of the boundary {_PERSISTENCE_MAX}; the fitted "
-                "variance is nearly integrated, so forecasts of it may not mean what their "
-                "names promise.",
-                StabilityWarning,
-                stacklevel=2,
-            )
+        _validate_variance_persistence_boundary(persistence, vol)
         fitted = objective.fitted(parameters)
         resid = objective.residuals(parameters)
         coefficients = objective.mean.unpack(parameters.mean)

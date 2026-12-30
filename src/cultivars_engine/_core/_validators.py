@@ -39,7 +39,13 @@ import numpy.typing as npt
 from ..exceptions import DimensionError, NumericalError, SpecificationError
 from ..warnings import StabilityWarning
 from ._converters import _variable_names
-from ._defaults import _AR_ROOT_WARNING, _MIN_SEASONAL_CYCLES
+from ._defaults import (
+    _AR_ROOT_WARNING,
+    _D_MAX,
+    _MIN_SEASONAL_CYCLES,
+    _PERSISTENCE_MAX,
+    _STABILITY_WARNING_TOL,
+)
 from ._matrices import _companion_matrix, _deterministic_columns
 from ._protocols import PredictiveResult
 
@@ -58,6 +64,7 @@ __all__ = [
     "_validate_endog_matrix",
     "_validate_exog",
     "_validate_exog_matrix",
+    "_validate_fractional_integration_boundary",
     "_validate_hyperparameter_pair",
     "_validate_impact_pattern",
     "_validate_log_density_matrix",
@@ -84,6 +91,7 @@ __all__ = [
     "_validate_statistics",
     "_validate_transition",
     "_validate_weights",
+    "_validate_variance_persistence_boundary",
     "_validate_wide_panel",
 ]
 
@@ -1621,3 +1629,59 @@ def _validate_ar_root_boundary(ar_coeffs: npt.ArrayLike) -> None:
             StabilityWarning,
             stacklevel=3,
         )
+
+
+def _validate_fractional_integration_boundary(d: float) -> None:
+    """Warn when a fractional integration order sits at the boundary of the region.
+
+    A fitted order whose modulus is within
+    :data:`~cultivars_engine._core._defaults._STABILITY_WARNING_TOL` of
+    :data:`~cultivars_engine._core._defaults._D_MAX` is still a fit, but
+    forecasts and impulse responses computed from it may not mean what their
+    names promise. The fit is kept: the warning tells the caller, it does not
+    reject the estimate.
+
+    Args:
+        d: The estimated fractional integration order.
+
+    Warns:
+        StabilityWarning: If ``|d|`` lies within the tolerance of the boundary.
+    """
+    if abs(d) < _D_MAX - _STABILITY_WARNING_TOL:
+        return
+    warnings.warn(
+        f"fractional integration order |d|={abs(d):.4f} is within "
+        f"{_STABILITY_WARNING_TOL:g} of the boundary {_D_MAX}; forecasts and impulse "
+        "responses computed from this fit may not mean what their names promise.",
+        StabilityWarning,
+        stacklevel=3,
+    )
+
+
+def _validate_variance_persistence_boundary(persistence: float, family: str) -> None:
+    """Warn when a conditional-variance persistence sits at the boundary.
+
+    A fitted persistence within
+    :data:`~cultivars_engine._core._defaults._STABILITY_WARNING_TOL` of
+    :data:`~cultivars_engine._core._defaults._PERSISTENCE_MAX` is still a fit,
+    but the variance is nearly integrated, so forecasts of it may not mean what
+    their names promise. The fit is kept: the warning tells the caller, it does
+    not reject the estimate.
+
+    Args:
+        persistence: The fitted persistence of the variance process.
+        family: The variance family, named in the message.
+
+    Warns:
+        StabilityWarning: If persistence lies within the tolerance of the boundary.
+    """
+    if persistence < _PERSISTENCE_MAX - _STABILITY_WARNING_TOL:
+        return
+    warnings.warn(
+        f"{family} variance persistence {persistence:.4f} is within "
+        f"{_STABILITY_WARNING_TOL:g} of the boundary {_PERSISTENCE_MAX}; the fitted "
+        "variance is nearly integrated, so forecasts of it may not mean what their "
+        "names promise.",
+        StabilityWarning,
+        stacklevel=3,
+    )
